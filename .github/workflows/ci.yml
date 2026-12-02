@@ -60,10 +60,26 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: docker build --pull --file "${{ matrix.dockerfile }}" --tag "proibido-entrada-${{ matrix.nome }}:${GITHUB_SHA}" "${{ matrix.contexto }}"
 
+  # Branch é livre: quem desenvolve cria a partir de qualquer ambiente (dev, hml, main).
+  # O que se confere é o PR para hml e main: nada pula ambiente e nada entra com histórico divergente.
+  conferir-promocao:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Conferir origem e histórico
+        env:
+          EVENTO: ${{ github.event_name }}
+          ORIGEM: ${{ github.head_ref }}
+          DESTINO: ${{ github.base_ref }}
+          SHA_ORIGEM: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/conferir-promocao.sh
+
   # Único check exigido pela proteção das branches dev, hml e main.
   esteira-ok:
     if: always()
-    needs: [testar-dotnet, testar-web, validar-imagens]
+    needs: [conferir-promocao, testar-dotnet, testar-web, validar-imagens]
     runs-on: ubuntu-latest
     steps:
       - name: Conferir resultado dos jobs

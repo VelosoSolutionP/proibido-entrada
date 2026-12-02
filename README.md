@@ -94,9 +94,32 @@ auditoria, e as regras de QA e portão da primeira versão).
 
 ## Esteira CI
 
-Branches: `dev` → `hml` → `main`. Tudo entra por pull request: trabalho em `dev`, promoção por PR `dev → hml` e
-`hml → main`. As três branches são protegidas: exigem PR, o check `esteira-ok` verde, histórico linear, sem force push
-e sem apagar (vale também para o dono).
+Ambientes: `dev` → `hml` → `main`. Só entra por PR com o check `esteira-ok` verde; ninguém faz force push nem apaga
+ambiente. O merge é sempre de uma pessoa. Criar branch é livre: quem desenvolve parte de qualquer ambiente
+(`feature/*` da `dev`, `hotfix/*` da `hml` ou da `main`).
+
+**Quem libera cada ambiente** fica em [`.github/esteira.yml`](.github/esteira.yml): `todos` ou `devops`. Padrão:
+`dev` e `hml` todos, `main` só DevOps (empresa que libera só `dev` troca `hml` para `devops`). Em ambiente `devops`, o
+merge de qualquer outra pessoa é recusado pelo próprio GitHub (ruleset), mesmo clicando no botão. Depois de mudar o
+arquivo, um admin roda `python3 .github/scripts/aplicar-esteira.py`.
+
+**Exceção:** dono, sócio e diretoria (time `excecao`; em conta pessoal, o dono) podem passar por cima do fluxo. Não é
+bloqueado, é **auditado**: o workflow [`auditoria.yml`](.github/workflows/auditoria.yml) registra tudo o que entra em
+`dev`, `hml` e `main` (quem, quando, PR, esteira, quem liberou) na branch `auditoria`, em `auditoria/AAAA.jsonl`, com
+hash encadeado (mexer numa linha quebra a cadeia) e sem force push nem apagar. Entrada fora do fluxo (sem PR, esteira
+vermelha, liberado por quem não é DevOps) abre issue `auditoria-excecao`. As regras valem como estavam antes do push:
+não dá para se autorizar no mesmo commit. Limite honesto: admin do repositório consegue desligar os rulesets; para
+resguardo fora do alcance dele, o registro vai também para a auditoria encadeada do painel (fase 2).
+
+O job `conferir-promocao` ([script](.github/scripts/conferir-promocao.sh)) olha os PRs para `hml` e `main` e, quando
+barra, diz no PR o que é, quais commits e o comando para corrigir:
+
+| PR | Regra |
+|---|---|
+| qualquer → `dev` | livre |
+| `dev → hml`, `hml → main` | a origem tem tudo o que já está no destino (senão: **histórico divergente**, traga o destino antes) |
+| `hotfix/*` → `hml`/`main` | criada a partir do destino e sem levar trabalho de ambiente de baixo ainda não promovido (senão: **pulando ambiente**) |
+| `main → hml`, `hml → dev` | retorno de hotfix, livre |
 
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa os testes .NET, verifica tipos e build do
 Next.js e constrói as imagens da API, do agente e da web; o job `esteira-ok` resume tudo. Push em `dev`, `hml` ou `main`
